@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cassette Player</title>
+<style>
+  :root {
+    --bg: #f5efe4; --card: #fffdf9; --ink: #2a2622; --muted: #7a7065; --line: #e6dccb;
+    --accent: #d9662b; --accent-ink: #fff; --ok: #2f7d4f; --warn: #b5541f; --chip: #ece3d3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1916; --card: #26221e; --ink: #f1e9dc; --muted: #a59a8c; --line: #3a342d;
+      --accent: #ec8a4f; --accent-ink: #1c1916; --ok: #6cc28f; --warn: #f0a070; --chip: #332d27;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 16px 48px; }
+  header { padding: 20px 0 8px; }
+  h1 { margin: 0 0 10px; font-size: 24px; letter-spacing: -0.01em; }
+  h1 span { color: var(--accent); }
+  h2 { font-size: 17px; margin: 24px 0 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 4px 10px; font-size: 13px; color: var(--muted); }
+  .chip b { color: var(--ink); font-weight: 600; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+  .dot.on { background: var(--ok); } .dot.off { background: var(--warn); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .now { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; margin-top: 12px; }
+  .now .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now .sub { font-size: 13px; color: var(--muted); }
+  .bar { grid-column: 1 / -1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar div { height: 100%; width: 0; background: var(--accent); transition: width .5s; }
+  .vol { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+  .vol input { flex: 1; accent-color: var(--accent); }
+  nav { display: flex; gap: 4px; margin: 18px 0 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  nav button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 7px; font: inherit;
+               color: var(--muted); cursor: pointer; white-space: nowrap; }
+  nav button.active { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+  nav button { border-radius: 0; }
+  button, .btn { font: inherit; font-size: 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--chip);
+                 color: var(--ink); padding: 8px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.quiet { background: none; }
+  button:disabled { opacity: .5; cursor: default; }
+  .round { width: 44px; height: 44px; justify-content: center; border-radius: 50%; padding: 0; font-size: 18px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .name { flex: 1; min-width: 0; font: inherit; font-weight: 600; border: 1px solid transparent; border-radius: 8px;
+          padding: 4px 6px; margin-left: -6px; background: none; color: var(--ink); }
+  .name:hover, .name:focus { border-color: var(--line); background: var(--bg); outline: none; }
+  .meta { font-size: 13px; color: var(--muted); }
+  .audio { font-size: 14px; margin-top: 4px; overflow-wrap: anywhere; }
+  .audio.none { color: var(--warn); }
+  .playing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  .progress div { height: 100%; background: var(--accent); width: 0; }
+  .hint { color: var(--muted); font-size: 14px; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 14px; }
+  label.field { display: block; margin-bottom: 12px; font-size: 14px; color: var(--muted); }
+  label.field input, label.field select { display: block; width: 100%; margin-top: 4px; font: inherit; color: var(--ink);
+    padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+  label.check { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; font-size: 15px; }
+  .list .item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .list .item:first-child { border-top: 0; }
+  .list .item .grow { flex: 1; min-width: 0; }
+  .badge { font-size: 12px; border-radius: 6px; padding: 1px 6px; background: var(--chip); color: var(--muted); margin-left: 6px; }
+  .badge.on { color: var(--ok); }
+  .signal { font-size: 13px; color: var(--muted); width: 44px; text-align: right; }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100% - 32px);
+           background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px;
+           opacity: 0; pointer-events: none; transition: opacity .25s; }
+  #toast.show { opacity: 1; }
+  .test { border-style: dashed; }
+  .search { width: 100%; font: inherit; color: var(--ink); padding: 9px 12px; margin-bottom: 10px;
+            border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent;
+          border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Cassette <span>Player</span></h1>
+    <div class="chips">
+      <span class="chip" id="chip-wifi"><span class="dot"></span>Wi-Fi</span>
+      <span class="chip" id="chip-speaker"><span class="dot"></span>Speaker</span>
+      <span class="chip" id="chip-reader"><span class="dot"></span>Reader</span>
+    </div>
+    <div class="card now">
+      <div>
+        <div class="title" id="now-title">Nothing playing</div>
+        <div class="sub" id="now-sub">Put a cassette in</div>
+      </div>
+      <div class="row">
+        <button class="round primary" id="btn-toggle" title="Play / pause">▶</button>
+        <button class="round" id="btn-stop" title="Stop">■</button>
+      </div>
+      <div class="bar"><div id="now-bar"></div></div>
+      <div class="vol">Volume <input type="range" id="volume" min="0" max="100" step="5"><span id="vol-val"></span></div>
+    </div>
+  </header>
+
+  <nav>
+    <button data-tab="history" class="active">History</button>
+    <button data-tab="library">Library <span id="lib-count"></span></button>
+    <button data-tab="speaker">Speaker</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+
+  <main>
+    <section id="tab-history">
+      <div class="card test" id="test" hidden>
+        <div class="meta">Test mode: no reader, so put a cassette in by its ID</div>
+        <div class="actions">
+          <input id="test-uid" value="04A1B2C3D4E5F6" style="flex:1; min-width:0; font:inherit; padding:8px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--ink)">
+          <button id="test-in">Insert</button><button id="test-out">Take out</button>
+        </div>
+      </div>
+      <h2>Last 10 scanned</h2>
+      <div id="recent"></div>
+      <p class="hint" id="recent-hint" hidden>Every cassette with music, however long ago it was put in, is under Library.</p>
+    </section>
+
+    <section id="tab-library" hidden>
+      <h2>All cassettes with music</h2>
+      <p class="meta" id="lib-storage"></p>
+      <input id="lib-filter" class="search" type="search" placeholder="Find a cassette" hidden>
+      <div id="library"></div>
+    </section>
+
+    <section id="tab-speaker" hidden>
+      <div class="card">
+        <div class="meta">Speaker</div>
+        <div class="row" style="margin-top:4px"><b class="grow" id="spk-name" style="flex:1">None yet</b></div>
+        <p class="hint">Turn the speaker on and put it in pairing mode, then scan.</p>
+        <button class="primary" id="bt-scan">Scan for speakers</button>
+      </div>
+      <div class="card list" id="bt-devices"></div>
+    </section>
+
+    <section id="tab-settings" hidden>
+      <h2>Wi-Fi</h2>
+      <div class="card">
+        <div class="row"><div class="grow"><b id="wifi-title">…</b><div class="meta" id="wifi-sub"></div></div></div>
+        <div class="meta" id="wifi-message" style="margin-top:6px"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <span class="meta">Networks nearby</span>
+          <button id="wifi-scan" class="quiet">Scan</button>
+        </div>
+        <div class="list" id="wifi-networks"></div>
+      </div>
+      <div class="card">
+        <label class="field">Network name<input id="wifi-ssid" autocomplete="off" autocapitalize="off"></label>
+        <label class="field">Password<input id="wifi-pass" type="password" autocomplete="off"></label>
+        <button class="primary" id="wifi-join">Join</button>
+        <p class="hint">If you're on the player's own Wi-Fi, this page goes away while it joins. Then connect your
+          phone to the same network and open <b id="wifi-host"></b>. If joining fails, the player's own Wi-Fi comes back.</p>
+      </div>
+      <div class="card">
+        <div class="meta">Saved networks</div>
+        <div class="list" id="wifi-saved"></div>
+      </div>
+
+      <h2>Player's own Wi-Fi</h2>
+      <div class="card">
+        <p class="hint" style="margin-top:0">It starts by itself when no saved network is around. Join it and open
+          <b>http://10.42.0.1</b>.</p>
+        <label class="field">Name<input id="set-hotspot_ssid" maxlength="32"></label>
+        <label class="field">Password (8 or more characters)<input id="set-hotspot_password" maxlength="63"></label>
+        <div class="actions">
+          <button class="primary" data-save="hotspot_ssid hotspot_password">Save</button>
+          <button id="wifi-hotspot">Start it now</button>
+        </div>
+      </div>
+
+      <h2>Playing</h2>
+      <div class="card">
+        <div class="vol" style="margin-bottom:14px">Volume <input type="range" id="set-volume" min="0" max="100" step="5"><span id="set-vol-val"></span></div>
+        <label class="check"><input type="checkbox" id="set-resume"> Carry on where a cassette stopped when it goes back in</label>
+      </div>
+
+      <h2>Wiring</h2>
+      <div class="card">
+        <label class="field">Reader connection<select id="set-reader"><option value="i2c">I2C (SDA, SCL)</option><option value="spi">SPI</option></select></label>
+        <label class="field">SPI chip-select GPIO<input id="set-spi_cs_gpio" type="number" min="0" max="27"></label>
+        <label class="field">Play/pause button GPIO<input id="set-button_gpio" type="number" min="0" max="27"></label>
+        <p class="hint">Wiring changes take effect after a restart.</p>
+        <div class="actions">
+          <button class="primary" data-save="reader spi_cs_gpio button_gpio">Save</button>
+          <button id="set-restart">Restart player</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+let state = null;
+const uploading = new Set();
+// ?shot hides the test-mode box, for listing pictures (see screenshots.py)
+const SHOT = new URLSearchParams(location.search).has("shot");
+
+async function api(method, path, body) {
+  const res = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {},
+                                  body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `error ${res.status}`);
+  return data;
+}
+
+let toastTimer;
+function toast(text) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function ago(ts, never = "never scanned") {
+  if (!ts) return never;
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
+
+function size(bytes) {
+  if (bytes > 1073741824) return `${(bytes / 1073741824).toFixed(1)} GB`;
+  return bytes > 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+}
+
+function clock(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return (h ? `${h}:${String(m).padStart(2, "0")}` : m) + ":" + String(s).padStart(2, "0");
+}
+
+// --- tabs: each has its own link, like #wifi ----------------------------------------------
+const TABS = ["history", "library", "speaker", "settings"];
+const ALIASES = { wifi: "settings", cassettes: "history" };     // links to tabs that moved or were renamed
+function showTab(name) {
+  name = ALIASES[name] || name;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
+  document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== `tab-${name}`);
+  ({ library: loadLibrary, speaker: loadBluetooth, settings: () => { loadWifi(); loadSettings(); } })[name]?.();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { history.replaceState(null, "", `#${b.dataset.tab}`); showTab(b.dataset.tab); });
+
+// --- state, every 2 seconds -----------------------------------------------------------------
+async function refresh() {
+  try {
+    state = await api("GET", "/api/state");
+  } catch (e) {
+    $("#chip-wifi").innerHTML = `<span class="dot off"></span>Player not answering`;
+    return;
+  }
+  const w = state.wifi, sp = state.speaker, p = state.player, r = state.reader;
+  $("#chip-wifi").innerHTML = w.mode === "client" ? `<span class="dot on"></span>Wi-Fi <b>${esc(w.ssid)}</b>`
+    : w.mode === "hotspot" ? `<span class="dot"></span>Own Wi-Fi <b>${esc(w.ssid)}</b>` : `<span class="dot off"></span>No Wi-Fi`;
+  $("#chip-speaker").innerHTML = sp.mac ? `<span class="dot ${sp.connected ? "on" : "off"}"></span>${esc(sp.name || sp.mac)}`
+    + (sp.connected ? "" : " (not connected)") : `<span class="dot off"></span>No speaker yet`;
+  const readerOk = !/not found|error/.test(r.status);
+  $("#chip-reader").innerHTML = `<span class="dot ${readerOk ? "on" : "off"}"></span>${readerOk ? "Reader ready" : "Reader " + esc(r.status)}`;
+  $("#chip-reader").title = r.status;
+
+  if (p.uid && p.state !== "stopped") {
+    $("#now-title").textContent = p.title || p.uid;
+    const doing = { playing: "Playing", paused: "Paused", waiting: "Waiting for the speaker" }[p.state] || p.state;
+    $("#now-sub").textContent = `${doing} · ${clock(p.position)}` + (p.duration ? ` / ${clock(p.duration)}` : "");
+  } else {
+    $("#now-title").textContent = "Nothing playing";
+    $("#now-sub").textContent = p.error ? p.error : r.current ? "Cassette in; press play" : "Put a cassette in";
+  }
+  $("#now-bar").style.width = p.duration ? `${Math.min(100, 100 * p.position / p.duration)}%` : "0";
+  $("#btn-toggle").textContent = p.state === "playing" || p.state === "waiting" ? "❚❚" : "▶";
+  // The volume is on the now-playing card and under Settings; both follow the player
+  for (const [slider, label] of [["#volume", "#vol-val"], ["#set-volume", "#set-vol-val"]]) {
+    if (document.activeElement !== $(slider)) { $(slider).value = state.volume; $(label).textContent = state.volume; }
+  }
+  $("#test").hidden = !state.test_mode || SHOT;
+
+  renderTags($("#recent"), state.recent, "recent");
+  $("#recent-hint").hidden = !state.music_count;
+  $("#lib-count").textContent = state.music_count ? `(${state.music_count})` : "";
+  if (!$("#tab-library").hidden) loadLibrary();
+}
+
+// --- library: every cassette with an MP3 ------------------------------------------------------
+let library = null;
+async function loadLibrary() {
+  try { library = await api("GET", "/api/library"); } catch (e) { return; }
+  const n = library.music.length, st = library.storage;
+  $("#lib-storage").textContent = `${n} cassette${n === 1 ? "" : "s"} · ${size(st.used)} of music · ${size(st.free)} free on the SD card`;
+  $("#lib-filter").hidden = n < 6;
+  renderLibrary();
+}
+
+function renderLibrary() {
+  if (!library || !state) return;
+  const q = $("#lib-filter").value.trim().toLowerCase();
+  const tags = library.music.filter(t => !q || [t.name, t.file, t.uid].some(x => x.toLowerCase().includes(q)));
+  renderTags($("#library"), tags, "library", q);
+}
+$("#lib-filter").oninput = renderLibrary;
+
+function renderTags(box, tags, mode, filter = "") {
+  const p = state.player, recent = mode === "recent";
+  const sig = JSON.stringify([tags.map(t => [t.uid, t.name, t.file, t.size, Math.floor(t.last_seen / 60), t.plays]), p.uid, p.state, state.reader.current, filter]);
+  if (box.dataset.sig === sig || box.contains(document.activeElement) || [...uploading].some(u => box.querySelector(`[data-uid="${u}"]`))) return;
+  box.dataset.sig = sig;
+  if (!tags.length) {
+    box.innerHTML = `<div class="card empty">${recent ? "No cassettes yet. Put one in the player and it shows up here."
+      : filter ? "No cassette matches that." : "No cassettes with music yet. Upload an MP3 on the History tab."}</div>`;
+    return;
+  }
+  box.innerHTML = tags.map(t => {
+    const playing = p.uid === t.uid && p.state !== "stopped";
+    const inside = state.reader.current === t.uid;
+    return `<div class="card${playing ? " playing" : ""}" data-uid="${t.uid}">
+      <div class="row">
+        <input class="name" value="${esc(t.name)}" placeholder="Name this cassette" maxlength="60">
+        <span class="meta">${inside ? "in the player" : recent ? esc(ago(t.last_seen)) : ""}</span>
+      </div>
+      <div class="meta">ID ${t.uid}${recent ? "" : ` · ${t.plays ? `played ${esc(ago(t.last_played))}, ${t.plays}×` : "never played"}`}</div>
+      <div class="audio ${t.file ? "" : "none"}">${t.file ? `♫ ${esc(t.file)} · ${size(t.size)}` : "No MP3 yet"}</div>
+      <div class="progress" hidden><div></div></div>
+      <div class="actions">
+        <label class="btn ${t.file ? "" : "primary"}">${t.file ? "Replace MP3" : "Upload MP3"}<input type="file" accept=".mp3,audio/mpeg" hidden></label>
+        ${t.file ? `<button data-act="play">Play</button><button data-act="unaudio" class="quiet">Remove MP3</button>` : ""}
+        <button data-act="forget" class="quiet">Forget</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+// One listener for every cassette card
+for (const box of [$("#recent"), $("#library")]) {
+  box.addEventListener("change", e => {
+    const card = e.target.closest("[data-uid]");
+    if (!card) return;
+    if (e.target.type === "file" && e.target.files[0]) upload(card, e.target.files[0]);
+    else if (e.target.classList.contains("name"))
+      api("POST", `/api/tags/${card.dataset.uid}/name`, { name: e.target.value }).then(() => toast("Saved"), err => toast(err.message));
+  });
+  box.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.classList.contains("name")) e.target.blur(); });
+  box.addEventListener("click", async e => {
+    const act = e.target.dataset?.act, card = e.target.closest("[data-uid]");
+    if (!act || !card) return;
+    const uid = card.dataset.uid, name = $(".name", card).value || uid;
+    try {
+      if (act === "play") { await api("POST", `/api/tags/${uid}/play`); toast(`Playing ${name}`); }
+      if (act === "unaudio" && confirm(`Remove the MP3 from ${name}?`)) { await api("DELETE", `/api/tags/${uid}/audio`); toast("MP3 removed"); }
+      if (act === "forget" && confirm(`Forget ${name} and its MP3?`)) { await api("DELETE", `/api/tags/${uid}`); toast("Forgotten"); }
+    } catch (err) { toast(err.message); }
+    $("#recent").dataset.sig = $("#library").dataset.sig = "";
+    refresh();
+  });
+}
+
+function upload(card, file) {
+  const uid = card.dataset.uid, bar = $(".progress", card);
+  if (!/\.mp3$/i.test(file.name)) return toast("Only MP3 files");
+  uploading.add(uid);
+  bar.hidden = false;
+  card.querySelectorAll("button, input").forEach(x => x.disabled = true);
+  const xhr = new XMLHttpRequest();
+  xhr.open("PUT", `/api/tags/${uid}/audio`);
+  xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+  xhr.upload.onprogress = e => { if (e.lengthComputable) $("div", bar).style.width = `${100 * e.loaded / e.total}%`; };
+  xhr.onloadend = () => {
+    uploading.delete(uid);
+    let msg = "Upload failed";
+    try { msg = xhr.status === 200 ? `Uploaded ${file.name}` : JSON.parse(xhr.responseText).error; } catch (e) {}
+    toast(msg);
+    $("#recent").dataset.sig = $("#library").dataset.sig = "";
+    refresh();
+  };
+  xhr.send(file);
+}
+
+// --- now playing ----------------------------------------------------------------------------
+$("#btn-toggle").onclick = () => api("POST", "/api/player/toggle").then(refresh, e => toast(e.message));
+$("#btn-stop").onclick = () => api("POST", "/api/player/stop").then(refresh, e => toast(e.message));
+// Changing the volume plays at once and is remembered
+for (const [slider, label] of [["#volume", "#vol-val"], ["#set-volume", "#set-vol-val"]]) {
+  $(slider).oninput = e => $(label).textContent = e.target.value;
+  $(slider).onchange = e => api("POST", "/api/player/volume", { volume: +e.target.value }).then(refresh, err => toast(err.message));
+}
+$("#test-in").onclick = () => api("POST", "/api/test/insert", { uid: $("#test-uid").value.trim() }).then(refresh, e => toast(e.message));
+$("#test-out").onclick = () => api("POST", "/api/test/remove").then(refresh, e => toast(e.message));
+
+// --- Wi-Fi ----------------------------------------------------------------------------------
+async function loadWifi() {
+  try {
+    const w = await api("GET", "/api/wifi");
+    const s = w.status;
+    $("#wifi-title").textContent = s.mode === "client" ? `Connected to ${s.ssid}` : s.mode === "hotspot" ? `Using its own Wi-Fi: ${s.ssid}` : "Not connected";
+    $("#wifi-sub").textContent = s.ip ? `Address ${s.ip}` : "";
+    $("#wifi-message").textContent = s.busy ? "Busy… " + s.message : s.message;
+    $("#wifi-host").textContent = `http://${location.hostname === "10.42.0.1" ? "<player name>.local" : location.host}`;
+    renderNetworks(w.networks);
+    $("#wifi-saved").innerHTML = w.saved.length ? w.saved.map(n => `<div class="item"><span class="grow">${esc(n)}</span>
+      <button class="quiet" data-forget="${esc(n)}">Forget</button></div>`).join("") : `<div class="hint">None</div>`;
+  } catch (e) { toast(e.message); }
+}
+
+function renderNetworks(nets) {
+  $("#wifi-networks").innerHTML = nets.length ? nets.map(n => `<div class="item" data-ssid="${esc(n.ssid)}" style="cursor:pointer">
+      <span class="grow">${esc(n.ssid)}${n.secure ? "" : ' <span class="badge">open</span>'}</span>
+      <span class="signal">${n.signal}%</span></div>`).join("") : `<div class="hint">Press Scan to look for networks</div>`;
+}
+
+$("#wifi-networks").onclick = e => {
+  const item = e.target.closest("[data-ssid]");
+  if (item) { $("#wifi-ssid").value = item.dataset.ssid; $("#wifi-pass").focus(); }
+};
+$("#wifi-scan").onclick = async () => {
+  const b = $("#wifi-scan");
+  b.disabled = true; b.innerHTML = `<span class="spin"></span> Scanning`;
+  try { renderNetworks((await api("POST", "/api/wifi/scan")).networks); } catch (e) { toast(e.message); }
+  b.disabled = false; b.textContent = "Scan";
+};
+$("#wifi-join").onclick = async () => {
+  try {
+    await api("POST", "/api/wifi/connect", { ssid: $("#wifi-ssid").value, password: $("#wifi-pass").value });
+    toast(`Joining ${$("#wifi-ssid").value}…`);
+    setTimeout(loadWifi, 3000);
+  } catch (e) { toast(e.message); }
+};
+$("#wifi-saved").onclick = async e => {
+  const name = e.target.dataset.forget;
+  if (name && confirm(`Forget ${name}?`)) {
+    try { await api("POST", "/api/wifi/forget", { name }); loadWifi(); } catch (err) { toast(err.message); }
+  }
+};
+$("#wifi-hotspot").onclick = async () => {
+  if (!confirm("Start the player's own Wi-Fi? It leaves the current network.")) return;
+  try { await api("POST", "/api/wifi/hotspot"); toast("Starting the player's own Wi-Fi…"); } catch (e) { toast(e.message); }
+};
+
+// --- Bluetooth ------------------------------------------------------------------------------
+async function loadBluetooth() {
+  try { renderDevices(await api("GET", "/api/bluetooth")); } catch (e) { toast(e.message); }
+}
+
+function renderDevices(bt) {
+  const speaker = bt.speaker || (state && state.speaker.mac);
+  const current = bt.devices.find(d => d.mac === speaker);
+  $("#spk-name").textContent = current ? `${current.name}${current.connected ? " · connected" : " · not connected"}`
+    : speaker ? speaker : "None yet";
+  $("#bt-devices").innerHTML = bt.devices.length ? bt.devices.map(d => `<div class="item" data-mac="${d.mac}" data-name="${esc(d.name)}">
+      <div class="grow"><b>${esc(d.name)}</b>${d.mac === speaker ? '<span class="badge on">speaker</span>' : ""}
+        ${d.connected ? '<span class="badge on">connected</span>' : d.paired ? '<span class="badge">paired</span>' : ""}
+        <div class="meta">${d.mac}${d.audio ? "" : " · may not be a speaker"}</div></div>
+      ${d.paired ? (d.connected && d.mac === speaker ? `<button data-bt="disconnect">Disconnect</button>` : `<button data-bt="connect" class="primary">Use</button>`)
+                   : `<button data-bt="pair" class="primary">Pair</button>`}
+      ${d.paired ? `<button data-bt="remove" class="quiet">Forget</button>` : ""}
+    </div>`).join("") : `<div class="hint">No devices yet. Scan to find your speaker.</div>`;
+}
+
+$("#bt-scan").onclick = async () => {
+  const b = $("#bt-scan");
+  b.disabled = true; b.innerHTML = `<span class="spin"></span> Scanning (12 s)`;
+  try { await api("POST", "/api/bluetooth/scan"); await loadBluetooth(); } catch (e) { toast(e.message); }
+  b.disabled = false; b.textContent = "Scan for speakers";
+};
+$("#bt-devices").onclick = async e => {
+  const act = e.target.dataset.bt, item = e.target.closest("[data-mac]");
+  if (!act || !item) return;
+  const { mac, name } = item.dataset;
+  if (act === "remove" && !confirm(`Forget ${name}?`)) return;
+  const label = e.target.textContent;
+  e.target.disabled = true; e.target.innerHTML = `<span class="spin"></span> ${label}`;
+  try {
+    await api("POST", `/api/bluetooth/${act}`, { mac, name });
+    toast({ pair: `Paired with ${name}`, connect: `Using ${name}`, disconnect: "Disconnected", remove: "Forgotten" }[act]);
+  } catch (err) { toast(err.message); }
+  loadBluetooth();
+  refresh();
+};
+
+// --- settings -------------------------------------------------------------------------------
+const SETTINGS = ["hotspot_ssid", "hotspot_password", "resume", "reader", "spi_cs_gpio", "button_gpio"];
+async function loadSettings() {
+  try {
+    const s = await api("GET", "/api/settings");
+    for (const k of SETTINGS) {
+      const el = $(`#set-${k}`);
+      if (el.type === "checkbox") el.checked = s[k]; else el.value = s[k];
+    }
+  } catch (e) { toast(e.message); }
+}
+// Each part of Settings saves on its own: its Save button names the settings it holds
+async function saveSettings(keys) {
+  const body = {};
+  for (const k of keys) {
+    const el = $(`#set-${k}`);
+    body[k] = el.type === "checkbox" ? el.checked : el.type === "number" ? +el.value : el.value;
+  }
+  try {
+    const r = await api("POST", "/api/settings", body);
+    toast(r.restart.length ? "Saved. Restart the player to use the new wiring." : "Saved");
+  } catch (e) { toast(e.message); }
+}
+document.querySelectorAll("[data-save]").forEach(b => b.onclick = () => saveSettings(b.dataset.save.split(" ")));
+$("#set-resume").onchange = () => saveSettings(["resume"]);
+$("#set-restart").onclick = async () => {
+  if (!confirm("Restart the player? Music stops for a few seconds.")) return;
+  try { await api("POST", "/api/restart"); } catch (e) {}
+  toast("Restarting…");
+  setTimeout(() => location.reload(), 8000);
+};
+
+// On the player's own Wi-Fi, people come to set up Wi-Fi, so the page opens on Settings
+const asked = location.hash.slice(1);
+const known = TABS.includes(asked) || asked in ALIASES;
+if (known) showTab(asked);
+refresh().then(() => { if (!known && state && state.wifi.mode === "hotspot") showTab("settings"); });
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
